@@ -1,0 +1,1 @@
+{"description":"Aplicativo Financeiro PRO - cadastro, Pix manual, aprovacao do dono e controle financeiro","engines":{"node":">=18"},"main":"server.js","name":"aplicativo-financeiro-pro","private":true,"scripts":{"start":"node server.js"},"version":"1.0.0"}

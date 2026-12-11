@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: aplicativo-financeiro-pro
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: OWNER_CODE
+        sync: false
+      - key: PIX_CODE
+        sync: false
+      - key: PIX_KEY
+        sync: false
+      - key: PIX_NAME
+        sync: false
+      - key: DATA_FILE
+        value: ./data.json
