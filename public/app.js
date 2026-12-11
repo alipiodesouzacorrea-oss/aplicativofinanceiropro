@@ -31,3 +31,6 @@ loadPlans();api('/api/me').then(route).catch(()=>show('auth'));
 // QR Code Pix escaneável gerado do código oficial configurado
 const _showPending = showPending;
 showPending = function(d){ _showPending(d); const el=document.getElementById('pixQr'); if(el){ el.innerHTML=''; if(d.pix && d.pix.code && window.QRCode){ new QRCode(el,{text:d.pix.code,width:220,height:220,correctLevel:QRCode.CorrectLevel.M}); } else { el.textContent='QR Code indisponível — use a chave ou o copia e cola abaixo.'; } } };
+
+// Área do dono oculta: acessível só pelo endereço secreto com #dono
+if(location.hash==='#dono'){const b=document.createElement('button');b.textContent='Área do dono';b.onclick=()=>{['register','login','owner'].forEach(t=>document.getElementById(t+'Form').classList.toggle('hidden',t!=='owner'))};document.querySelector('#auth .tabs').appendChild(b);b.click();}
