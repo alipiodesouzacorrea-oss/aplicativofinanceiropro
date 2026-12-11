@@ -22,7 +22,7 @@ function currentUser(req){const uid=unsign(cookies(req).session);return db.users
 function isOwner(req){return unsign(cookies(req).owner)==='owner'}
 function pixInfo(){return{code:process.env.PIX_CODE||'',key:process.env.PIX_KEY||'',name:process.env.PIX_NAME||''}}
 function ensureData(u){u.data=u.data||{entries:[],accounts:[{id:id(),name:'Carteira',balance:0}],bills:[],budgets:[],goals:[]};return u.data}
-const MIME={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.png':'image/png'};
+const MIME={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.mp4':'video/mp4','.vtt':'text/vtt; charset=utf-8'};
 const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,'http://x');const p=url.pathname;
  try{
@@ -94,7 +94,16 @@ const server=http.createServer(async(req,res)=>{
   let file=p==='/'?'index.html':p.slice(1);
   const full=path.join(__dirname,'public',file);
   if(!full.startsWith(path.join(__dirname,'public'))||!fs.existsSync(full)||fs.statSync(full).isDirectory()){res.writeHead(404);return res.end('Não encontrado')}
-  res.writeHead(200,{'Content-Type':MIME[path.extname(full)]||'application/octet-stream'});fs.createReadStream(full).pipe(res);
+  const size=fs.statSync(full).size,type=MIME[path.extname(full)]||'application/octet-stream';
+  const range=req.headers.range&&/^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
+  if(range&&(range[1]||range[2])){
+    let start=range[1]?parseInt(range[1],10):Math.max(0,size-parseInt(range[2],10));
+    let end=range[1]&&range[2]?Math.min(parseInt(range[2],10),size-1):size-1;
+    if(start>end||start>=size){res.writeHead(416,{'Content-Range':'bytes */'+size});return res.end()}
+    res.writeHead(206,{'Content-Type':type,'Content-Length':end-start+1,'Content-Range':`bytes ${start}-${end}/${size}`,'Accept-Ranges':'bytes'});
+    return fs.createReadStream(full,{start,end}).pipe(res);
+  }
+  res.writeHead(200,{'Content-Type':type,'Content-Length':size,'Accept-Ranges':'bytes'});fs.createReadStream(full).pipe(res);
  }catch(e){console.error(e);json(res,500,{error:'Erro interno.'})}
 });
 server.listen(PORT,()=>console.log('Aplicativo Financeiro PRO em http://localhost:'+PORT));
