@@ -1,0 +1,29 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Aplicativo Financeiro PRO</title><link rel="stylesheet" href="style.css"></head>
+<body><header><div class="logo">💰</div><div><h1>Aplicativo Financeiro PRO</h1><p>Receitas, despesas, contas, orçamento e metas</p></div><button id="logout" class="ghost hidden">Sair</button></header>
+<main>
+<section id="auth" class="card">
+ <div class="tabs"><button data-tab="register" class="active">Criar conta</button><button data-tab="login">Entrar</button><button data-tab="owner">Área do dono</button></div>
+ <form id="registerForm"><h2>Comece agora</h2><label>Nome<input name="name" required></label><label>E-mail<input name="email" type="email" required></label><label>Senha<input name="password" type="password" minlength="6" required></label>
+ <div class="plans" id="plans"></div><button class="primary">Cadastrar e ir para o pagamento</button></form>
+ <form id="loginForm" class="hidden"><h2>Entrar</h2><label>E-mail<input name="email" type="email" required></label><label>Senha<input name="password" type="password" required></label><button class="primary">Entrar</button></form>
+ <form id="ownerForm" class="hidden"><h2>Área do dono</h2><label>Código do dono<input name="code" type="password" required></label><button class="primary">Abrir área do dono</button></form>
+ <p id="authMsg" class="msg"></p>
+</section>
+<section id="pending" class="card hidden"><h2 id="pendingTitle">Pagamento via Pix</h2><p id="pendingText"></p>
+ <div class="pix"><p><b>Escaneie o QR Code Pix:</b></p><div id="pixQr" style="display:flex;justify-content:center;background:#fff;padding:12px;border-radius:12px;min-height:220px;align-items:center"></div><p><b>Recebedor:</b> <span id="pixName">—</span></p><p><b>Chave Pix:</b> <code id="pixKey">—</code> <button type="button" onclick="copyText('pixKey')">Copiar</button></p>
+ <p><b>Pix copia e cola:</b></p><textarea id="pixCode" readonly rows="4"></textarea><button type="button" onclick="copyText('pixCode')">Copiar código Pix</button>
+ <p class="small">Confira o recebedor no seu banco e digite o valor exato do plano. Depois envie os dados do comprovante abaixo.</p></div>
+ <form id="paymentForm"><h3>Enviar comprovante</h3><label>Nome de quem pagou<input name="payerName" required></label><label>Valor pago (R$)<input name="amount" type="number" step="0.01" required></label><label>Data do pagamento<input name="date" type="date" required></label><label>Código da transação<input name="code" required></label><button class="primary">Enviar para aprovação</button></form>
+ <p id="pendingMsg" class="msg"></p><div id="myPayments"></div>
+</section>
+<section id="app" class="hidden">
+ <div class="grid stats"><div class="card"><span>Saldo</span><strong id="balance">R$ 0</strong></div><div class="card"><span>Receitas</span><strong id="income" class="green">R$ 0</strong></div><div class="card"><span>Despesas</span><strong id="expense" class="red">R$ 0</strong></div></div>
+ <nav class="tabs appTabs"><button data-view="entries" class="active">Extrato</button><button data-view="accounts">Contas</button><button data-view="bills">A pagar</button><button data-view="budgets">Orçamento</button><button data-view="goals">Metas</button></nav>
+ <div class="card view" id="view-entries"><h2>Novo lançamento</h2><form data-api="/api/entries"><select name="type"><option value="receita">Receita</option><option value="despesa">Despesa</option></select><input name="description" placeholder="Descrição" required><input name="amount" type="number" step="0.01" placeholder="Valor" required><input name="category" placeholder="Categoria"><input name="account" placeholder="Conta/carteira"><input name="date" type="date"><button class="primary">Lançar</button></form><ul id="entriesList"></ul></div>
+ <div class="card view hidden" id="view-accounts"><h2>Contas e carteiras</h2><form data-api="/api/accounts"><input name="name" placeholder="Nome da conta" required><input name="balance" type="number" step="0.01" placeholder="Saldo inicial"><button class="primary">Adicionar</button></form><ul id="accountsList"></ul></div>
+ <div class="card view hidden" id="view-bills"><h2>Contas a pagar</h2><form data-api="/api/bills"><input name="description" placeholder="Descrição" required><input name="amount" type="number" step="0.01" placeholder="Valor" required><input name="dueDate" type="date"><button class="primary">Adicionar</button></form><ul id="billsList"></ul></div>
+ <div class="card view hidden" id="view-budgets"><h2>Orçamento por categoria</h2><form data-api="/api/budgets"><input name="category" placeholder="Categoria" required><input name="limit" type="number" step="0.01" placeholder="Limite mensal" required><button class="primary">Salvar</button></form><ul id="budgetsList"></ul></div>
+ <div class="card view hidden" id="view-goals"><h2>Metas</h2><form data-api="/api/goals"><input name="name" placeholder="Nome da meta" required><input name="target" type="number" step="0.01" placeholder="Valor da meta" required><input name="saved" type="number" step="0.01" placeholder="Já guardado"><button class="primary">Criar meta</button></form><ul id="goalsList"></ul></div>
+</section>
+<section id="owner" class="card hidden"><h2>Área do dono — cadastros e pagamentos</h2><button class="primary" onclick="loadOwner()">Atualizar</button><h3>Pagamentos</h3><div id="ownerPayments"></div><h3>Clientes</h3><div id="ownerUsers"></div></section>
+</main><script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script><script src="app.js"></script></body></html>
