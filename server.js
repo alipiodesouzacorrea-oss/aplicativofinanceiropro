@@ -36,7 +36,7 @@ function currentUser(req){const uid=unsign(cookies(req).session);return db.users
 function isOwner(req){return unsign(cookies(req).owner)==='owner'}
 function pixInfo(){return{code:process.env.PIX_CODE||'',key:process.env.PIX_KEY||'',name:process.env.PIX_NAME||''}}
 function ensureData(u){u.data=u.data||{entries:[],accounts:[{id:id(),name:'Carteira',balance:0}],bills:[],budgets:[],goals:[]};return u.data}
-const MIME={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.mp4':'video/mp4','.vtt':'text/vtt; charset=utf-8'};
+const MIME={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.mp4':'video/mp4','.vtt':'text/vtt; charset=utf-8','.webmanifest':'application/manifest+json; charset=utf-8'};
 const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,'http://x');const p=url.pathname;
  try{
@@ -128,7 +128,7 @@ const server=http.createServer(async(req,res)=>{
     res.writeHead(206,{'Content-Type':type,'Content-Length':end-start+1,'Content-Range':`bytes ${start}-${end}/${size}`,'Accept-Ranges':'bytes'});
     return fs.createReadStream(full,{start,end}).pipe(res);
   }
-  res.writeHead(200,{'Content-Type':type,'Content-Length':size,'Accept-Ranges':'bytes'});fs.createReadStream(full).pipe(res);
+  const noCache=['sw.js','manifest.webmanifest','index.html'].includes(path.basename(full));res.writeHead(200,{'Content-Type':type,'Content-Length':size,'Accept-Ranges':'bytes',...(noCache?{'Cache-Control':'no-cache'}:{})});fs.createReadStream(full).pipe(res);
  }catch(e){console.error(e);json(res,500,{error:'Erro interno.'})}
 });
 server.listen(PORT,()=>console.log('Aplicativo Financeiro PRO em http://localhost:'+PORT));
