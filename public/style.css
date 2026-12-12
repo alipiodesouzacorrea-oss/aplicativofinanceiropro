@@ -176,3 +176,7 @@ ul{list-style:none;padding:0}
   .section{padding:42px 16px}
   .slide-thumbs button{width:56px}
 }
+
+.trial-banner{background:#e8f7ee;border:2px solid #0a7a4b;color:#0b5138;text-align:center}
+.trial-banner b{font-size:17px}
+.trial-banner .primary{max-width:420px;margin:12px auto 0}

@@ -44,13 +44,41 @@ function switchAuthTab(tab){
 }
 $$('#auth .tabs button').forEach(b=>b.onclick=()=>switchAuthTab(b.dataset.tab));
 
-$('#registerForm').onsubmit=async e=>{e.preventDefault();try{const d=await post('/api/register',formObj(e.target));showPending(d)}catch(err){$('#authMsg').textContent=err.message}};
+$('#registerForm').onsubmit=async e=>{e.preventDefault();try{const d=await post('/api/register',formObj(e.target));route(d)}catch(err){$('#authMsg').textContent=err.message}};
 $('#loginForm').onsubmit=async e=>{e.preventDefault();try{const d=await post('/api/login',formObj(e.target));route(d)}catch(err){$('#authMsg').textContent=err.message}};
 $('#logout').onclick=async()=>{await post('/api/logout',{});show('auth')};
-function route(d){if(d.user.status==='liberado'){show('app');loadDashboard()}else showPending(d)}
+let sessionData=null;
+function fmtDate(iso){return iso?new Date(iso).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):''}
+function trialRemaining(u){
+  if(!u.trialEndsAt)return'';
+  const ms=Date.parse(u.trialEndsAt)-Date.now();
+  if(ms<=0)return'teste encerrado';
+  const h=Math.floor(ms/3600000),d=Math.floor(h/24),rh=h%24,m=Math.floor((ms%3600000)/60000);
+  return d>0?`${d} dia(s) e ${rh}h restantes`:`${h}h ${m}min restantes`;
+}
+function renderTrialBanner(u){
+  const el=$('#trialBanner');
+  if(u.trialActive){
+    el.classList.remove('hidden');
+    el.innerHTML=`<b>🎁 Teste grátis ativo — ${trialRemaining(u)}</b><br>Seu teste de 3 dias termina em ${fmtDate(u.trialEndsAt)}. Depois disso, pague via Pix aqui no site para continuar. Sem cobrança automática.<br><button type="button" class="primary" id="subscribeNow">Assinar agora via Pix</button>`;
+    $('#subscribeNow').onclick=()=>{if(sessionData)showPending(sessionData)};
+  }else el.classList.add('hidden');
+}
+function route(d){
+  sessionData=d;
+  if(d.user.hasAccess){show('app');renderTrialBanner(d.user);loadDashboard()}
+  else showPending(d);
+}
 function showPending(d){
+  sessionData=d;
   show('pending');const u=d.user;
-  $('#pendingText').textContent=`Olá, ${u.name}! Plano ${u.planInfo.name}: ${money(u.planInfo.price)}. Status: ${u.status.replaceAll('_',' ')}.`;
+  $('#pendingTitle').textContent=u.trialExpired?'Seu teste grátis terminou — pague via Pix para continuar':'Pagamento via Pix';
+  $('#pendingText').textContent=u.trialExpired
+    ?`Olá, ${u.name}! Seu teste grátis de 3 dias terminou em ${fmtDate(u.trialEndsAt)}. Para continuar no plano ${u.planInfo.name} (${money(u.planInfo.price)}/mês), pague via Pix abaixo e envie o comprovante. Não há cobrança automática.`
+    :u.trialActive
+    ?`Olá, ${u.name}! Você está no teste grátis (${trialRemaining(u)}, até ${fmtDate(u.trialEndsAt)}). Se quiser, já pode assinar o plano ${u.planInfo.name} (${money(u.planInfo.price)}/mês) via Pix abaixo.`
+    :`Olá, ${u.name}! Plano ${u.planInfo.name}: ${money(u.planInfo.price)}. Status: ${u.status.replaceAll('_',' ')}.`;
+  $('#backToApp').classList.toggle('hidden',!u.trialActive);
   $('#pixName').textContent=d.pix.name||'Confira no seu banco';
   $('#pixKey').textContent=d.pix.key||'Não configurada';
   $('#pixCode').value=d.pix.code||'';
@@ -58,7 +86,8 @@ function showPending(d){
   const el=$('#pixQr');
   if(el){el.innerHTML='';if(d.pix&&d.pix.code&&window.QRCode){new QRCode(el,{text:d.pix.code,width:220,height:220,correctLevel:QRCode.CorrectLevel.M});}else{el.textContent='QR Code indisponível — use a chave ou o copia e cola abaixo.';}}
 }
-$('#paymentForm').onsubmit=async e=>{e.preventDefault();try{await post('/api/payment',formObj(e.target));$('#pendingMsg').style.color='#078047';$('#pendingMsg').textContent='Comprovante enviado! Aguarde a aprovação do dono.';e.target.reset()}catch(err){$('#pendingMsg').textContent=err.message}};
+$('#paymentForm').onsubmit=async e=>{e.preventDefault();try{const d=await post('/api/payment',formObj(e.target));if(sessionData)sessionData.user=d.user;$('#pendingMsg').style.color='#078047';$('#pendingMsg').textContent='Comprovante enviado! Aguarde a aprovação do dono.';e.target.reset()}catch(err){$('#pendingMsg').textContent=err.message}};
+$('#backToApp').onclick=()=>{if(sessionData)route(sessionData)};
 function copyText(id){const el=document.getElementById(id);navigator.clipboard.writeText(el.value||el.textContent);alert('Copiado!')}
 
 /* ---------- app do cliente ---------- */
@@ -74,7 +103,9 @@ async function loadDashboard(){const d=await api('/api/dashboard');$('#balance')
 /* ---------- área do dono: só existe com #dono no endereço ---------- */
 async function loadOwner(){const d=await api('/api/owner/overview');
  $('#ownerPayments').innerHTML=d.payments.map(p=>`<div class="row"><b>${p.userName}</b> (${p.userEmail})<br>Plano ${p.plan} • Pagou ${money(p.amount)} em ${p.date}<br>Pagador: ${p.payerName}<br>Status: <b>${p.status}</b>${p.status==='aguardando_aprovacao'?`<br><button class="approve" onclick="review('${p.id}','approve')">Aprovar e liberar</button><button class="reject" onclick="review('${p.id}','reject')">Recusar</button>`:''}</div>`).join('')||'<p>Nenhum pagamento.</p>';
- $('#ownerUsers').innerHTML=d.users.map(u=>`<div class="row"><b>${u.name}</b> (${u.email})<br>Plano ${u.planInfo.name} ${money(u.planInfo.price)} • Status: <b>${u.status}</b><br><button class="approve" onclick="access('${u.id}','liberado')">Liberar</button><button class="reject" onclick="access('${u.id}','bloqueado')">Bloquear</button></div>`).join('')||'<p>Nenhum cliente.</p>';}
+ const trialInfo=u=>u.trialActive?`<br>🎁 Em teste grátis até ${fmtDate(u.trialEndsAt)} (${trialRemaining(u)})`:u.trialExpired?`<br>⏰ Teste grátis vencido em ${fmtDate(u.trialEndsAt)} — aguardando pagamento`:'';
+ $('#ownerNotices').innerHTML=(d.billingNotices||[]).map(n=>`<div class="row"><b>${n.userName}</b> (${n.userEmail})<br>Plano ${n.plan} • ${money(n.amount)} • Teste terminou em ${fmtDate(n.trialEndsAt)}<br>Status: <b>${n.status.replaceAll('_',' ')}</b> (sem envio automático de e-mail)<br><b>Assunto:</b> ${n.emailSubject}<br>${n.emailBody}</div>`).join('')||'<p>Nenhuma cobrança de teste vencido.</p>';
+ $('#ownerUsers').innerHTML=d.users.map(u=>`<div class="row"><b>${u.name}</b> (${u.email})<br>Plano ${u.planInfo.name} ${money(u.planInfo.price)} • Status: <b>${u.status}</b>${trialInfo(u)}<br><button class="approve" onclick="access('${u.id}','liberado')">Liberar</button><button class="reject" onclick="access('${u.id}','bloqueado')">Bloquear</button></div>`).join('')||'<p>Nenhum cliente.</p>';}
 async function review(id,decision){await post('/api/owner/review',{paymentId:id,decision});loadOwner()}
 async function access(id,status){await post('/api/owner/access',{userId:id,status});loadOwner()}
 if(location.hash==='#dono'){
