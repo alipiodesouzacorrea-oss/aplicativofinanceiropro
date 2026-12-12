@@ -4,7 +4,8 @@ const PORT=process.env.PORT||3000;
 const DATA_FILE=process.env.DATA_FILE||path.join(__dirname,'data.json');
 const SECRET=process.env.SESSION_SECRET||'dev-only-change-me';
 const PLANS={essencial:{name:'Essencial',price:9.90},plus:{name:'Plus',price:19.90},completo:{name:'Completo',price:39.90},premium:{name:'Premium',price:59.90}};
-function load(){try{return JSON.parse(fs.readFileSync(DATA_FILE,'utf8'))}catch{return{users:[],payments:[]}}}
+const TRIAL_MS=3*24*60*60*1000; // teste gratis: 3 dias (72h) para novos usuarios
+function load(){try{const d=JSON.parse(fs.readFileSync(DATA_FILE,'utf8'));d.users=d.users||[];d.payments=d.payments||[];d.billingNotices=d.billingNotices||[];return d}catch{return{users:[],payments:[],billingNotices:[]}}}
 function save(d){fs.writeFileSync(DATA_FILE,JSON.stringify(d,null,2))}
 let db=load();
 const id=()=>crypto.randomUUID();
@@ -17,7 +18,20 @@ function cookies(req){const o={};(req.headers.cookie||'').split(';').forEach(p=>
 function setCookie(res,name,val){res.setHeader('Set-Cookie',`${name}=${encodeURIComponent(val)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${60*60*24*30}`)}
 function json(res,code,obj){res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(obj))}
 function body(req){return new Promise((resolve,reject)=>{let d='';req.on('data',c=>{d+=c;if(d.length>1e6)req.destroy()});req.on('end',()=>{try{resolve(d?JSON.parse(d):{})}catch{resolve({})}});req.on('error',reject)})}
-function publicUser(u){return{id:u.id,name:u.name,email:u.email,plan:u.plan,planInfo:PLANS[u.plan],status:u.status,createdAt:u.createdAt}}
+function trialActive(u){return !!(u.status==='teste_gratis'&&u.trialEndsAt&&Date.now()<Date.parse(u.trialEndsAt))}
+function trialExpired(u){return !!(u.status!=='liberado'&&u.trialEndsAt&&Date.now()>=Date.parse(u.trialEndsAt))}
+function hasAccess(u){return u.status==='liberado'||trialActive(u)}
+function ensureBillingNotice(u){
+  if(!trialExpired(u))return;
+  db.billingNotices=db.billingNotices||[];
+  if(db.billingNotices.some(n=>n.userId===u.id&&n.trialEndsAt===u.trialEndsAt))return;
+  const plan=PLANS[u.plan];
+  db.billingNotices.push({id:id(),userId:u.id,userName:u.name,userEmail:u.email,plan:u.plan,amount:plan.price,trialEndsAt:u.trialEndsAt,createdAt:now(),status:'aguardando_envio_manual',
+    emailSubject:'Seu teste gratis do Aplicativo Financeiro PRO terminou',
+    emailBody:`Ola, ${u.name}! Seu teste gratis de 3 dias do Aplicativo Financeiro PRO terminou. Para continuar usando o plano ${plan.name} (R$ ${plan.price.toFixed(2).replace('.',',')}/mes), entre no aplicativo, pague via Pix na tela de cobranca e envie o comprovante (nome de quem pagou, valor e data). Assim que o pagamento for confirmado, seu acesso e liberado. Nao ha cobranca automatica.`});
+  save(db);
+}
+function publicUser(u){ensureBillingNotice(u);return{id:u.id,name:u.name,email:u.email,plan:u.plan,planInfo:PLANS[u.plan],status:u.status,createdAt:u.createdAt,trialStartedAt:u.trialStartedAt||null,trialEndsAt:u.trialEndsAt||null,trialActive:trialActive(u),trialExpired:trialExpired(u),hasAccess:hasAccess(u)}}
 function currentUser(req){const uid=unsign(cookies(req).session);return db.users.find(u=>u.id===uid)||null}
 function isOwner(req){return unsign(cookies(req).owner)==='owner'}
 function pixInfo(){return{code:process.env.PIX_CODE||'',key:process.env.PIX_KEY||'',name:process.env.PIX_NAME||''}}
@@ -34,7 +48,7 @@ const server=http.createServer(async(req,res)=>{
      if(!name||!email||!password||password.length<6)return json(res,400,{error:'Preencha nome, e-mail e senha com pelo menos 6 caracteres.'});
      if(!PLANS[plan])return json(res,400,{error:'Escolha um plano válido.'});
      if(db.users.some(u=>u.email===String(email).toLowerCase()))return json(res,409,{error:'Este e-mail já está cadastrado. Faça login.'});
-     const u={id:id(),name,email:String(email).toLowerCase(),passwordHash:hash(password),plan,status:'aguardando_pagamento',createdAt:now(),data:null};ensureData(u);
+     const started=new Date();const u={id:id(),name,email:String(email).toLowerCase(),passwordHash:hash(password),plan,status:'teste_gratis',createdAt:started.toISOString(),trialStartedAt:started.toISOString(),trialEndsAt:new Date(started.getTime()+TRIAL_MS).toISOString(),data:null};ensureData(u);
      db.users.push(u);save(db);setCookie(res,'session',sign(u.id));
      return json(res,201,{user:publicUser(u),pix:pixInfo()});
    }
@@ -51,12 +65,12 @@ const server=http.createServer(async(req,res)=>{
    }
    if(p.startsWith('/api/owner/')){
      if(!isOwner(req))return json(res,401,{error:'Área do dono protegida. Informe o código.'});
-     if(p==='/api/owner/overview')return json(res,200,{users:db.users.map(publicUser),payments:db.payments.slice().reverse()});
+     if(p==='/api/owner/overview'){db.users.forEach(ensureBillingNotice);return json(res,200,{users:db.users.map(publicUser),payments:db.payments.slice().reverse(),billingNotices:(db.billingNotices||[]).slice().reverse()})}
      if(p==='/api/owner/review'&&req.method==='POST'){
        const pay=db.payments.find(x=>x.id===b.paymentId);if(!pay)return json(res,404,{error:'Pagamento não encontrado.'});
        const u=db.users.find(x=>x.id===pay.userId);
-       if(b.decision==='approve'){pay.status='aprovado';if(u)u.status='liberado';}
-       else if(b.decision==='reject'){pay.status='recusado';pay.reason=b.reason||'Pagamento não confirmado. Envie novamente.';if(u&&u.status!=='liberado')u.status='aguardando_pagamento';}
+       if(b.decision==='approve'){pay.status='aprovado';if(u){u.status='liberado';u.paidAt=now();}}
+       else if(b.decision==='reject'){pay.status='recusado';pay.reason=b.reason||'Pagamento não confirmado. Envie novamente.';if(u&&u.status!=='liberado'&&!trialActive(u))u.status='aguardando_pagamento';}
        else return json(res,400,{error:'Decisão inválida.'});
        pay.reviewedAt=now();save(db);return json(res,200,{ok:true,payment:pay,user:u?publicUser(u):null});
      }
@@ -71,9 +85,9 @@ const server=http.createServer(async(req,res)=>{
    if(p==='/api/payment'&&req.method==='POST'){
      if(!b.payerName||!b.amount||!b.date)return json(res,400,{error:'Preencha nome de quem pagou, valor e data.'});
      const pay={id:id(),userId:u.id,userName:u.name,userEmail:u.email,plan:u.plan,planPrice:PLANS[u.plan].price,payerName:b.payerName,amount:Number(b.amount),date:b.date,code:b.code,status:'aguardando_aprovacao',createdAt:now()};
-     db.payments.push(pay);u.status='aguardando_aprovacao';save(db);return json(res,201,{payment:pay,user:publicUser(u)});
+     db.payments.push(pay);if(!trialActive(u)&&u.status!=='liberado')u.status='aguardando_aprovacao';save(db);return json(res,201,{payment:pay,user:publicUser(u)});
    }
-   if(u.status!=='liberado')return json(res,403,{error:'Acesso aguardando aprovação do dono.',user:publicUser(u)});
+   if(!hasAccess(u)){ensureBillingNotice(u);return json(res,403,{error:trialExpired(u)?'Seu teste grátis de 3 dias terminou. Pague via Pix para continuar.':'Acesso aguardando aprovação do dono.',user:publicUser(u),pix:pixInfo()})}
    const d=ensureData(u);
    if(p==='/api/dashboard'){
      const income=d.entries.filter(e=>e.type==='receita').reduce((s,e)=>s+e.amount,0);
