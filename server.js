@@ -69,7 +69,7 @@ const server=http.createServer(async(req,res)=>{
    if(p==='/api/me'){if(!u)return json(res,401,{error:'Não logado.'});return json(res,200,{user:publicUser(u),pix:pixInfo(),payments:db.payments.filter(x=>x.userId===u.id)})}
    if(!u)return json(res,401,{error:'Faça login.'});
    if(p==='/api/payment'&&req.method==='POST'){
-     if(!b.payerName||!b.amount||!b.date||!b.code)return json(res,400,{error:'Preencha nome de quem pagou, valor, data e código da transação.'});
+     if(!b.payerName||!b.amount||!b.date)return json(res,400,{error:'Preencha nome de quem pagou, valor e data.'});
      const pay={id:id(),userId:u.id,userName:u.name,userEmail:u.email,plan:u.plan,planPrice:PLANS[u.plan].price,payerName:b.payerName,amount:Number(b.amount),date:b.date,code:b.code,status:'aguardando_aprovacao',createdAt:now()};
      db.payments.push(pay);u.status='aguardando_aprovacao';save(db);return json(res,201,{payment:pay,user:publicUser(u)});
    }
