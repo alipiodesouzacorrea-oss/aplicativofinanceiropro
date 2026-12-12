@@ -92,12 +92,23 @@ const server=http.createServer(async(req,res)=>{
    if(p==='/api/dashboard'){
      const income=d.entries.filter(e=>e.type==='receita').reduce((s,e)=>s+e.amount,0);
      const expense=d.entries.filter(e=>e.type==='despesa').reduce((s,e)=>s+e.amount,0);
-     return json(res,200,{user:publicUser(u),summary:{income,expense,balance:income-expense},...d});
+     // Alerta de gastos do mes atual: despesas marcadas como investimento NAO contam
+     // no alerta (continuam no extrato, nas despesas totais e no saldo).
+     const month=now().slice(0,7);
+     const inMonth=e=>String(e.date||'').slice(0,7)===month;
+     const isInv=e=>e.type==='despesa'&&!!e.isInvestment;
+     const mIncome=d.entries.filter(e=>e.type==='receita'&&inMonth(e)).reduce((s,e)=>s+e.amount,0);
+     const mExpense=d.entries.filter(e=>e.type==='despesa'&&!isInv(e)&&inMonth(e)).reduce((s,e)=>s+e.amount,0);
+     const mInvestment=d.entries.filter(e=>isInv(e)&&inMonth(e)).reduce((s,e)=>s+e.amount,0);
+     const budgetsOver=(d.budgets||[]).map(b=>({category:b.category,limit:b.limit,spent:d.entries.filter(e=>e.type==='despesa'&&!isInv(e)&&inMonth(e)&&e.category===b.category).reduce((s,e)=>s+e.amount,0)})).filter(b=>b.limit>0&&b.spent>b.limit);
+     const alert={month,income:mIncome,expense:mExpense,investment:mInvestment,difference:mExpense-mIncome,over:mExpense>mIncome,budgetsOver};
+     return json(res,200,{user:publicUser(u),summary:{income,expense,balance:income-expense},alert,...d});
    }
    const add=(key,item)=>{d[key].unshift(item);save(db);return json(res,201,item)};
    if(p==='/api/entries'&&req.method==='POST'){
      if(!['receita','despesa'].includes(b.type)||!b.description||!(Number(b.amount)>0))return json(res,400,{error:'Informe tipo, descrição e valor.'});
-     return add('entries',{id:id(),type:b.type,description:b.description,amount:Number(b.amount),category:b.category||'Geral',account:b.account||'Carteira',date:b.date||now().slice(0,10),createdAt:now()});
+     const isInvestment=b.type==='despesa'&&['true','on','1',true].includes(b.isInvestment);
+     return add('entries',{id:id(),type:b.type,description:b.description,amount:Number(b.amount),category:b.category||(isInvestment?'Investimento':'Geral'),account:b.account||'Carteira',date:b.date||now().slice(0,10),isInvestment,createdAt:now()});
    }
    if(p==='/api/accounts'&&req.method==='POST')return add('accounts',{id:id(),name:b.name||'Conta',balance:Number(b.balance||0)});
    if(p==='/api/bills'&&req.method==='POST')return add('bills',{id:id(),description:b.description||'Conta',amount:Number(b.amount||0),dueDate:b.dueDate||'',paid:!!b.paid});
