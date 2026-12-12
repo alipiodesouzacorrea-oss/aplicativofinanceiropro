@@ -598,3 +598,51 @@ sim();
 selectPlan(selectedPlan,false);
 loadPlans();
 api('/api/me').then(route).catch(()=>show('auth'));
+
+/* ---------- PWA: aplicativo instalável ---------- */
+(function(){
+  // Service worker: só estáticos seguros; /api/ nunca é cacheado (ver sw.js).
+  if('serviceWorker' in navigator){
+    window.addEventListener('load',()=>{navigator.serviceWorker.register('/sw.js').catch(()=>{});});
+  }
+  const banner=document.getElementById('installBanner');
+  if(!banner)return;
+  const btn=document.getElementById('installBtn');
+  const hint=document.getElementById('installHint');
+  const close=document.getElementById('installClose');
+  const standalone=window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true;
+  if(standalone)return; // já está instalado/aberto como aplicativo
+  try{if(sessionStorage.getItem('installBannerDismissed')==='1')return;}catch(e){}
+  let deferredPrompt=null;
+  const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent);
+  function showBanner(){
+    if(isIOS&&!deferredPrompt){
+      hint.textContent='No iPhone: toque em Compartilhar e depois em “Adicionar à Tela de Início”.';
+    }else if(!deferredPrompt){
+      hint.textContent='No menu do navegador (⋮), toque em “Instalar app” ou “Adicionar à tela inicial”.';
+    }else{
+      hint.textContent='Grátis, direto da tela inicial, sem baixar da loja.';
+    }
+    banner.classList.remove('hidden');
+  }
+  window.addEventListener('beforeinstallprompt',(e)=>{
+    e.preventDefault();
+    deferredPrompt=e;
+    btn.classList.remove('hidden');
+    showBanner();
+  });
+  btn.addEventListener('click',async()=>{
+    if(!deferredPrompt)return;
+    deferredPrompt.prompt();
+    try{await deferredPrompt.userChoice;}catch(e){}
+    deferredPrompt=null;
+    banner.classList.add('hidden');
+  });
+  window.addEventListener('appinstalled',()=>{banner.classList.add('hidden');});
+  close.addEventListener('click',()=>{
+    banner.classList.add('hidden');
+    try{sessionStorage.setItem('installBannerDismissed','1');}catch(e){}
+  });
+  // Sem evento de instalação (ex.: iPhone/Safari): mostra a instrução simples.
+  setTimeout(()=>{if(!standalone)showBanner();},1200);
+})();

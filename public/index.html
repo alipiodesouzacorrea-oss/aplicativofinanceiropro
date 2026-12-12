@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Aplicativo Financeiro PRO — Controle de gastos, orçamento e metas</title>
 <meta name="description" content="Teste grátis por 3 dias para novos usuários. Organize receitas, despesas, contas a pagar, orçamento e metas. Planos de R$ 9,90 a R$ 59,90 por mês, pagos via Pix, sem cobrança automática.">
+<meta name="theme-color" content="#06281d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Financeiro PRO">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -21,6 +29,12 @@
 </header>
 
 <main>
+<div id="installBanner" class="install-banner hidden" role="region" aria-label="Instalar aplicativo">
+  <img src="/icons/icon-192.png" alt="" width="48" height="48">
+  <div class="install-text"><strong>Instale o aplicativo no seu celular</strong><span id="installHint">Grátis, direto da tela inicial, sem baixar da loja.</span></div>
+  <button type="button" id="installBtn" class="cta small-cta hidden">Instalar aplicativo</button>
+  <button type="button" id="installClose" class="install-close" aria-label="Fechar aviso de instalação">×</button>
+</div>
 <div id="landing">
   <!-- HERO -->
   <section class="hero" id="inicio">
